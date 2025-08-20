@@ -1,0 +1,177 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Locations/Cities
+model Location {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  routesFrom Route[] @relation("RouteFrom")
+  routesTo   Route[] @relation("RouteTo")
+  
+  @@map("locations")
+}
+
+// Bus Routes
+model Route {
+  id          String   @id @default(cuid())
+  fromId      String
+  toId        String
+  distance    Float    // in km
+  duration    Int      // in minutes
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  from        Location @relation("RouteFrom", fields: [fromId], references: [id])
+  to          Location @relation("RouteTo", fields: [toId], references: [id])
+  schedules   Schedule[]
+  bookings    Booking[] @relation("BookingRoute")
+  
+  @@unique([fromId, toId])
+  @@map("routes")
+}
+
+// Bus Types
+model BusType {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  capacity    Int
+  amenities   String   // JSON string of amenities
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  buses       Bus[]
+  
+  @@map("bus_types")
+}
+
+// Individual Buses
+model Bus {
+  id          String   @id @default(cuid())
+  plateNumber String   @unique
+  name        String
+  typeId      String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  type        BusType  @relation(fields: [typeId], references: [id])
+  schedules   Schedule[]
+  
+  @@map("buses")
+}
+
+// Bus Schedules
+model Schedule {
+  id          String   @id @default(cuid())
+  routeId     String
+  busId       String
+  departure   String   // HH:MM format
+  arrival     String   // HH:MM format
+  daysOfWeek  String   // JSON string of days [1,2,3,4,5,6,7] for Monday-Sunday
+  price       Float
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  route       Route    @relation(fields: [routeId], references: [id])
+  bus         Bus      @relation(fields: [busId], references: [id])
+  bookings    Booking[]
+  
+  @@map("schedules")
+}
+
+// Users
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String
+  phone         String?
+  password      String
+  isActive      Boolean  @default(true)
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bookings      Booking[]
+  contactForms  ContactForm[]
+  
+  @@map("users")
+}
+
+// Bookings
+model Booking {
+  id            String      @id @default(cuid())
+  userId        String
+  scheduleId    String
+  bookingDate   DateTime    @default(now())
+  travelDate    DateTime
+  seatNumbers   String      // JSON string of seat numbers
+  totalPrice    Float
+  status        BookingStatus @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  passengerInfo Json        // Passenger details
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user          User        @relation(fields: [userId], references: [id])
+  schedule      Schedule    @relation(fields: [scheduleId], references: [id])
+  route         Route?      @relation("BookingRoute", fields: [routeId], references: [id])
+  routeId       String?
+  
+  @@map("bookings")
+}
+
+// Contact Forms
+model ContactForm {
+  id          String   @id @default(cuid())
+  userId      String?
+  name        String
+  email       String
+  phone       String?
+  subject     String
+  message     String
+  inquiryType String   // booking, support, feedback, partnership, other
+  status      String   @default("new") // new, in_progress, resolved
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User?    @relation(fields: [userId], references: [id])
+  
+  @@map("contact_forms")
+}
+
+// Enums
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
